@@ -1,0 +1,223 @@
+openapi: 3.1.0
+info:
+  title: Nearest Commercial Venues API
+  summary: Ровно 100 ближайших заведений по координатам из датасета /data/places
+  description: >-
+    Сервис возвращает ровно 100 ближайших заведений из датасета /data/places
+    (30 399 465 объектов) по координатам пользователя. Сортировка — по
+    возрастанию точной геодезической дистанции по эллипсоиду WGS84 (метры),
+    при равной дистанции — по возрастанию id (номер строки файлов данных,
+    1-based). Бюджет латентности: p99 <= 100 мс при измерении внешним
+    нагрузчиком (ступенчатый рост нагрузки до нарушения SLA).
+  version: 1.0.0
+servers:
+  - url: /
+paths:
+  /api/v1/commercial-venues/nearest:
+    get:
+      operationId: getNearestCommercialVenues
+      summary: Ровно 100 ближайших заведений
+      description: >-
+        Возвращает ровно 100 ближайших заведений, отсортированных по
+        возрастанию точной геодезической дистанции (WGS84, метры); при
+        равной точной дистанции — по возрастанию id. Поле distance в
+        ответе — округление точной дистанции до целых метров (сортировка
+        и состав top-100 определяются по точной дистанции). Датасет
+        содержит >= 100 объектов, поэтому items всегда содержит ровно
+        100 элементов.
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          description: Широта точки запроса (WGS 84).
+          schema:
+            type: number
+            format: double
+            minimum: -90
+            maximum: 90
+          examples:
+            - 55.7558260
+        - name: lng
+          in: query
+          required: true
+          description: Долгота точки запроса (WGS 84).
+          schema:
+            type: number
+            format: double
+            minimum: -180
+            maximum: 180
+          examples:
+            - 37.6173000
+      responses:
+        '200':
+          description: Ровно 100 заведений, сортировка по (точная дистанция, id).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NearestResponse'
+        '400':
+          description: >-
+            Неверные параметры запроса: отсутствуют, не являются числом
+            или вне допустимых границ.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorProblem'
+        '500':
+          description: Внутренняя ошибка сервиса; без внутренних деталей.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /healthz:
+    get:
+      operationId: getHealth
+      summary: Проверка живости сервиса
+      description: Возвращает статус сервиса.
+      responses:
+        '200':
+          description: Сервис жив.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - status
+                additionalProperties: false
+                properties:
+                  status:
+                    type: string
+                    const: ok
+components:
+  schemas:
+    CommercialVenue:
+      type: object
+      description: Заведение из датасета /data/places.
+      required:
+        - id
+        - name
+        - lat
+        - lng
+        - distance
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          minimum: 1
+          description: >-
+            Номер строки в файлах данных /data/places (1-based: первая
+            строка = 1). Строка с этим номером в каждом колоночном файле
+            описывает данное заведение.
+          examples:
+            - 12345
+        name:
+          type: string
+          minLength: 1
+          description: Название заведения (колонка name).
+          examples:
+            - Кофейня на Пятницкой
+        lat:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          description: Широта заведения (WGS 84, до 7 знаков после запятой).
+        lng:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          description: Долгота заведения (WGS 84, до 7 знаков после запятой).
+        distance:
+          type: integer
+          minimum: 0
+          description: >-
+            Геодезическая дистанция по эллипсоиду WGS84 от точки запроса
+            до заведения, метры; округление точной дистанции до целых.
+    NearestResponse:
+      type: object
+      description: Ответ поиска ближайших заведений.
+      required:
+        - items
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          minItems: 100
+          maxItems: 100
+          description: >-
+            Ровно 100 ближайших заведений; сортировка по возрастанию
+            точной геодезической дистанции (WGS84, метры), при равной —
+            по возрастанию id.
+          items:
+            $ref: '#/components/schemas/CommercialVenue'
+    Problem:
+      type: object
+      description: Ошибка в формате RFC 9457 (application/problem+json).
+      required:
+        - type
+        - title
+        - status
+        - detail
+      additionalProperties: true
+      properties:
+        type:
+          type: string
+          description: Идентификатор типа ошибки (URI-reference).
+          examples:
+            - /problems/internal
+        title:
+          type: string
+          description: Краткое человекочитаемое описание.
+        status:
+          type: integer
+          description: HTTP-код ошибки.
+        detail:
+          type: string
+          description: Пояснение к ошибке.
+    ValidationErrorProblem:
+      type: object
+      description: Ошибка валидации параметров (RFC 9457 + errors).
+      required:
+        - type
+        - title
+        - status
+        - detail
+        - errors
+      additionalProperties: true
+      properties:
+        type:
+          type: string
+          description: Идентификатор типа ошибки (URI-reference).
+          examples:
+            - /problems/validation
+        title:
+          type: string
+          description: Краткое человекочитаемое описание.
+        status:
+          type: integer
+          description: HTTP-код ошибки.
+        detail:
+          type: string
+          description: Пояснение к ошибке.
+        errors:
+          type: array
+          minItems: 1
+          description: Список неверных параметров.
+          items:
+            type: object
+            required:
+              - param
+              - message
+            additionalProperties: false
+            properties:
+              param:
+                type: string
+                description: Имя query-параметра.
+                examples:
+                  - lat
+              message:
+                type: string
+                description: Причина ошибки.
+                examples:
+                  - must be between -90 and 90
