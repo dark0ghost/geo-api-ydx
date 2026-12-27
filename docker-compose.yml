@@ -1,0 +1,39 @@
+# Топология целевой сервисной машины: PostgreSQL + PostGIS
+# (хранилище) и сервис. Docker на целевой машине устанавливается при
+# деплое (изменение реализации); Dockerfile сервиса появится там же.
+# /data/places монтируется в db read-only для загрузки данных (COPY),
+# сервис публикует 8080 на все интерфейсы (0.0.0.0) — нагрузка идёт с
+# нагрузочной машины
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: commercial
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - /data/places:/data/places:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d commercial"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: "8080"
+      DB_URL: jdbc:postgresql://db:5432/commercial
+      DB_USER: app
+      DB_PASSWORD: app
+    ports:
+      - "8080:8080"
+
+volumes:
+  db_data:
