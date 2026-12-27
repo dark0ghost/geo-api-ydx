@@ -102,7 +102,7 @@ REST-поверхность сервиса SHALL быть описана в `doc
 ### Requirement: Топология окружения в docker-compose
 
 БД и сервис SHALL быть описаны в `docker-compose.yml` (целевая машина
-10.130.0.18): БД PostgreSQL + PostGIS с healthcheck, volume и
+x.x.x.x): БД PostgreSQL + PostGIS с healthcheck, volume и
 монтированием `/data/places` (read-only) для загрузки данных; сервис
 зависит от БД (`condition: service_healthy`) и публикует порт 8080.
 Файл SHALL проходить `docker compose config`.
